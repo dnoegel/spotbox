@@ -4,3 +4,4 @@ experimental/
 .idea
 __pycache__/
 *.py[cod]
+ansible/inventory.ini

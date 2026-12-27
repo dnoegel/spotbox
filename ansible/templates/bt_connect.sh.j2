@@ -1,0 +1,9 @@
+#!/bin/bash
+# start pulseaudio
+pulseaudio --start
+
+# connect bluetooth speaker
+bluetoothctl << EOF
+connect {{ bluetooth_mac }}
+quit
+EOF

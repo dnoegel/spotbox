@@ -1,0 +1,15 @@
+[Unit]
+Description=Spotbox Daemon
+Documentation=
+Wants=sound.target
+After=sound.target
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 {{ spotbox_dir }}/spotbox.py
+Restart=always
+RestartSec=12
+
+[Install]
+WantedBy=default.target

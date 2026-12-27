@@ -1,0 +1,14 @@
+[Bluetooth]
+macAddress = {{ bluetooth_mac }}
+devicePath = /dev/input/event0
+
+[Spotify]
+deviceId = {{ spotify_device_id | default('') }}
+clientId = {{ spotify_client_id }}
+clientSecret = {{ spotify_client_secret }}
+redirectUri = http://localhost:8888/callback
+
+[Spotbox]
+readDelaySeconds = 1
+albumUrl = {{ album_url | default('http://192.168.188.1/0_userdata.0.spotbox') }}
+shutdownAfterMinutes = 30

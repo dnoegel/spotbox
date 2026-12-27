@@ -1,0 +1,278 @@
+---
+# Ansible playbook to set up Spotbox on a Raspberry Pi Zero 2 W
+# Based on the installation instructions in Readme.md
+#
+# Usage:
+#   ansible-playbook -i <pi-ip>, ansible/spotbox.yml --become \
+#     --extra-vars "spotify_client_id=xxx spotify_client_secret=yyy bluetooth_mac=AA:BB:CC:DD:EE:FF"
+#
+# The playbook uses the Ansible connection user (ansible_user) as the
+# user that runs spotbox and spotifyd.
+#
+# Spotbox files are copied from the local repository (parent directory
+# of the ansible/ folder) to the Pi.
+#
+# Required extra vars:
+#   spotify_client_id     - Spotify app client ID
+#   spotify_client_secret - Spotify app client secret
+#   bluetooth_mac         - MAC address of your Bluetooth speaker
+#
+# Optional extra vars:
+#   spotify_device_id     - Spotifyd device ID (leave empty to auto-discover)
+#   album_url             - URL for RFID album mapping JSON
+#   spotifyd_version      - Spotifyd version to install (default: v0.3.5)
+#   disable_hdmi          - Disable HDMI for power saving (default: false)
+#   max_cpus              - Limit CPU cores for power saving (default: none)
+
+- name: Setup Spotbox on Raspberry Pi Zero 2 W
+  hosts: all
+  become: false
+
+  vars:
+    spotifyd_version: "{{ spotifyd_version | default('v0.3.5') }}"
+    spotifyd_archive: "spotifyd-linux-default.tar.gz"
+    spotifyd_url: "https://github.com/Spotifyd/spotifyd/releases/download/{{ spotifyd_version }}/{{ spotifyd_archive }}"
+    local_repo_path: "{{ playbook_dir }}/.."
+    spotbox_dir: "/home/{{ ansible_user }}/spotbox"
+    spotbox_bin_dir: "/home/{{ ansible_user }}/bin"
+    spotbox_config_dir: "/home/{{ ansible_user }}/.config/spotbox"
+    systemd_user_dir: "/home/{{ ansible_user }}/.config/systemd/user"
+
+  tasks:
+    # -----------------------------------------------------------------------
+    # General system dependencies (require root)
+    # -----------------------------------------------------------------------
+    - name: Update apt cache
+      apt:
+        update_cache: true
+        cache_valid_time: 3600
+      become: true
+
+    - name: Install general dependencies
+      apt:
+        name:
+          - git
+          - vim
+          - checkinstall
+          - curl
+          - evtest
+          - python3-pip
+          - python3-venv
+          - bluetooth
+          - pulseaudio
+          - pulseaudio-module-bluetooth
+        state: present
+      become: true
+
+    # -----------------------------------------------------------------------
+    # User groups for bluetooth and audio access (require root)
+    # -----------------------------------------------------------------------
+    - name: Add user to bluetooth group
+      user:
+        name: "{{ ansible_user }}"
+        groups: bluetooth
+        append: true
+      become: true
+
+    - name: Add user to audio group
+      user:
+        name: "{{ ansible_user }}"
+        groups: audio
+        append: true
+      become: true
+
+    # -----------------------------------------------------------------------
+    # Python dependencies for Spotbox
+    # -----------------------------------------------------------------------
+    - name: Install Python pip packages
+      pip:
+        name:
+          - spotipy
+          - evdev
+          - xdg-base-dirs
+          - pygobject
+          - pyudev
+          - mfrc522
+        executable: pip3
+        state: present
+
+    # -----------------------------------------------------------------------
+    # Copy Spotbox files from local repository
+    # -----------------------------------------------------------------------
+    - name: Create spotbox directory on remote
+      file:
+        path: "{{ spotbox_dir }}"
+        state: directory
+
+    - name: Copy spotbox.py to remote
+      copy:
+        src: "{{ local_repo_path }}/spotbox.py"
+        dest: "{{ spotbox_dir }}/spotbox.py"
+        mode: '0755'
+
+    - name: Copy SpotBox module to remote
+      copy:
+        src: "{{ local_repo_path }}/SpotBox/"
+        dest: "{{ spotbox_dir }}/SpotBox/"
+
+    # -----------------------------------------------------------------------
+    # Systemd user service for Spotbox
+    # -----------------------------------------------------------------------
+    - name: Create systemd user directory
+      file:
+        path: "{{ systemd_user_dir }}"
+        state: directory
+
+    - name: Create spotbox systemd user service
+      template:
+        src: spotbox.service.j2
+        dest: "{{ systemd_user_dir }}/spotbox.service"
+        mode: "0644"
+
+    # -----------------------------------------------------------------------
+    # Spotifyd installation
+    # -----------------------------------------------------------------------
+    - name: Create bin directory
+      file:
+        path: "{{ spotbox_bin_dir }}"
+        state: directory
+
+    - name: Download spotifyd archive
+      get_url:
+        url: "{{ spotifyd_url }}"
+        dest: "/home/{{ ansible_user }}/Downloads/{{ spotifyd_archive }}"
+        mode: "0644"
+
+    - name: Extract spotifyd archive
+      unarchive:
+        src: "/home/{{ ansible_user }}/Downloads/{{ spotifyd_archive }}"
+        dest: "/home/{{ ansible_user }}/Downloads"
+        remote_src: true
+
+    - name: Move spotifyd binary to bin directory
+      copy:
+        src: "/home/{{ ansible_user }}/Downloads/spotifyd"
+        dest: "{{ spotbox_bin_dir }}/spotifyd"
+        remote_src: true
+        mode: "0755"
+
+    # -----------------------------------------------------------------------
+    # Systemd user service for Spotifyd
+    # -----------------------------------------------------------------------
+    - name: Create spotifyd systemd user service
+      template:
+        src: spotifyd.service.j2
+        dest: "{{ systemd_user_dir }}/spotifyd.service"
+        mode: "0644"
+
+    # -----------------------------------------------------------------------
+    # Bluetooth helper script
+    # -----------------------------------------------------------------------
+    - name: Create bluetooth connect helper script
+      template:
+        src: bt_connect.sh.j2
+        dest: "{{ spotbox_bin_dir }}/bt_connect.sh"
+        mode: "0755"
+
+    # -----------------------------------------------------------------------
+    # Spotbox configuration file
+    # -----------------------------------------------------------------------
+    - name: Create spotbox config directory
+      file:
+        path: "{{ spotbox_config_dir }}"
+        state: directory
+
+    - name: Create spotbox.conf
+      template:
+        src: spotbox.conf.j2
+        dest: "{{ spotbox_config_dir }}/spotbox.conf"
+        mode: "0600"
+
+    # -----------------------------------------------------------------------
+    # Sudoers for shutdown/reboot without password (requires root)
+    # -----------------------------------------------------------------------
+    - name: Allow user to shutdown/reboot without password
+      template:
+        src: spotbox.sudoers.j2
+        dest: "/etc/sudoers.d/spotbox"
+        mode: "0440"
+        validate: /usr/sbin/visudo -cf %s
+      become: true
+
+    # -----------------------------------------------------------------------
+    # Power saving: Disable HDMI (requires root)
+    # -----------------------------------------------------------------------
+    - name: Disable HDMI overlay in boot config
+      lineinfile:
+        path: /boot/config.txt
+        regexp: "^dtoverlay=vc4-kms-v3d"
+        line: "#dtoverlay=vc4-kms-v3d"
+        state: present
+      when: disable_hdmi | default(false) | bool
+      become: true
+
+    - name: Disable HDMI at boot via cron
+      cron:
+        name: "Disable HDMI at boot"
+        special_time: reboot
+        job: "/usr/bin/tvservice -o"
+        state: present
+      when: disable_hdmi | default(false) | bool
+      become: true
+
+    # -----------------------------------------------------------------------
+    # Power saving: Limit CPU cores (optional, requires root)
+    # -----------------------------------------------------------------------
+    - name: Set maxcpus in boot cmdline
+      lineinfile:
+        path: /boot/cmdline.txt
+        regexp: "maxcpus="
+        line: "{{ item }} maxcpus={{ max_cpus }}"
+        state: present
+        backrefs: yes
+      with_items:
+        - "{{ lookup('file', '/boot/cmdline.txt') }}"
+      when: max_cpus is defined
+      ignore_errors: true
+      become: true
+
+    # -----------------------------------------------------------------------
+    # Enable and start services
+    # -----------------------------------------------------------------------
+    - name: Enable lingering for user (allow systemd user services at boot)
+      loginctl:
+        name: "{{ ansible_user }}"
+        linger: true
+        state: present
+      become: true
+
+    - name: Reload systemd user daemon
+      systemd:
+        daemon_reload: true
+
+    - name: Enable spotbox service
+      systemd:
+        name: spotbox.service
+        enabled: true
+        state: started
+
+    - name: Enable spotifyd service
+      systemd:
+        name: spotifyd.service
+        enabled: true
+        state: started
+
+    # -----------------------------------------------------------------------
+    # Summary
+    # -----------------------------------------------------------------------
+    - name: Print setup summary
+      debug:
+        msg: |
+          Spotbox setup complete!
+
+          Next steps:
+          1. Pair your Bluetooth speaker using bluetoothctl
+          2. Run {{ spotbox_bin_dir }}/bt_connect.sh to connect
+          3. Configure spotifyd with your Spotify credentials
+          4. Check spotbox logs: journalctl -n1 -fu spotbox.service
+          5. Spotbox logs to: /home/{{ ansible_user }}/spotbox.log
