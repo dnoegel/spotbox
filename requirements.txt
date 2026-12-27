@@ -1,0 +1,3 @@
+evdev
+pyudev
+mfrc522

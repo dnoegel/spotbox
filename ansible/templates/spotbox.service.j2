@@ -7,7 +7,7 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-ExecStart=/usr/bin/python3 {{ spotbox_dir }}/spotbox.py
+ExecStart={{ venv_dir }}/bin/python3 {{ spotbox_dir }}/spotbox.py
 Restart=always
 RestartSec=12
 

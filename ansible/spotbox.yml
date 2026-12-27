@@ -18,6 +18,7 @@
 #   bluetooth_mac         - MAC address of your Bluetooth speaker
 #
 # Optional extra vars:
+#   install_spotify       - Install spotifyd and spotipy (default: false)
 #   spotify_device_id     - Spotifyd device ID (leave empty to auto-discover)
 #   album_url             - URL for RFID album mapping JSON
 #   spotifyd_version      - Spotifyd version to install (default: v0.3.5)
@@ -26,17 +27,18 @@
 
 - name: Setup Spotbox on Raspberry Pi Zero 2 W
   hosts: all
-  become: false
 
   vars:
+    install_spotify: "{{ install_spotify | default(false) | bool }}"
     spotifyd_version: "{{ spotifyd_version | default('v0.3.5') }}"
     spotifyd_archive: "spotifyd-linux-default.tar.gz"
     spotifyd_url: "https://github.com/Spotifyd/spotifyd/releases/download/{{ spotifyd_version }}/{{ spotifyd_archive }}"
     local_repo_path: "{{ playbook_dir }}/.."
     spotbox_dir: "/home/{{ ansible_user }}/spotbox"
-    spotbox_bin_dir: "/home/{{ ansible_user }}/bin"
+    bin_dir: "/home/{{ ansible_user }}/bin"
     spotbox_config_dir: "/home/{{ ansible_user }}/.config/spotbox"
     systemd_user_dir: "/home/{{ ansible_user }}/.config/systemd/user"
+    venv_dir: "{{ spotbox_dir }}/venv"
 
   tasks:
     # -----------------------------------------------------------------------
@@ -51,16 +53,12 @@
     - name: Install general dependencies
       apt:
         name:
-          - git
-          - vim
-          - checkinstall
-          - curl
-          - evtest
           - python3-pip
           - python3-venv
           - bluetooth
           - pulseaudio
           - pulseaudio-module-bluetooth
+          - evtest
         state: present
       become: true
 
@@ -82,21 +80,6 @@
       become: true
 
     # -----------------------------------------------------------------------
-    # Python dependencies for Spotbox
-    # -----------------------------------------------------------------------
-    - name: Install Python pip packages
-      pip:
-        name:
-          - spotipy
-          - evdev
-          - xdg-base-dirs
-          - pygobject
-          - pyudev
-          - mfrc522
-        executable: pip3
-        state: present
-
-    # -----------------------------------------------------------------------
     # Copy Spotbox files from local repository
     # -----------------------------------------------------------------------
     - name: Create spotbox directory on remote
@@ -104,16 +87,43 @@
         path: "{{ spotbox_dir }}"
         state: directory
 
-    - name: Copy spotbox.py to remote
-      copy:
-        src: "{{ local_repo_path }}/spotbox.py"
-        dest: "{{ spotbox_dir }}/spotbox.py"
-        mode: '0755'
-
     - name: Copy SpotBox module to remote
       copy:
         src: "{{ local_repo_path }}/SpotBox/"
         dest: "{{ spotbox_dir }}/SpotBox/"
+
+    - name: Copy requirements.txt to remote
+      copy:
+        src: "{{ local_repo_path }}/requirements.txt"
+        dest: "{{ spotbox_dir }}/requirements.txt"
+        mode: '0644'
+
+    - name: Copy spotbox.py to remote
+      copy:
+        src: "{{ local_repo_path }}/spotbox.py"
+        dest: "{{ spotbox_dir }}/spotbox.py"
+        mode: '0644'
+
+    # -----------------------------------------------------------------------
+    # Python virtual environment
+    # -----------------------------------------------------------------------
+    - name: Create Python virtual environment
+      command: python3 -m venv {{ venv_dir }}
+      args:
+        creates: "{{ venv_dir }}/bin/python3"
+
+    - name: Install Python packages from requirements.txt
+      pip:
+        requirements: "{{ spotbox_dir }}/requirements.txt"
+        virtualenv: "{{ venv_dir }}"
+        virtualenv_command: python3 -m venv
+
+    - name: Install spotipy Python package
+      pip:
+        name: spotipy
+        virtualenv: "{{ venv_dir }}"
+        virtualenv_command: python3 -m venv
+      when: install_spotify | bool
 
     # -----------------------------------------------------------------------
     # Systemd user service for Spotbox
@@ -130,40 +140,45 @@
         mode: "0644"
 
     # -----------------------------------------------------------------------
-    # Spotifyd installation
+    # Spotifyd installation (optional)
     # -----------------------------------------------------------------------
     - name: Create bin directory
       file:
-        path: "{{ spotbox_bin_dir }}"
+        path: "{{ bin_dir }}"
         state: directory
+      when: install_spotify | bool
 
     - name: Download spotifyd archive
       get_url:
         url: "{{ spotifyd_url }}"
         dest: "/home/{{ ansible_user }}/Downloads/{{ spotifyd_archive }}"
         mode: "0644"
+      when: install_spotify | bool
 
     - name: Extract spotifyd archive
       unarchive:
         src: "/home/{{ ansible_user }}/Downloads/{{ spotifyd_archive }}"
         dest: "/home/{{ ansible_user }}/Downloads"
         remote_src: true
+      when: install_spotify | bool
 
     - name: Move spotifyd binary to bin directory
       copy:
         src: "/home/{{ ansible_user }}/Downloads/spotifyd"
-        dest: "{{ spotbox_bin_dir }}/spotifyd"
+        dest: "{{ bin_dir }}/spotifyd"
         remote_src: true
         mode: "0755"
+      when: install_spotify | bool
 
     # -----------------------------------------------------------------------
-    # Systemd user service for Spotifyd
+    # Systemd user service for Spotifyd (optional)
     # -----------------------------------------------------------------------
     - name: Create spotifyd systemd user service
       template:
         src: spotifyd.service.j2
         dest: "{{ systemd_user_dir }}/spotifyd.service"
         mode: "0644"
+      when: install_spotify | bool
 
     # -----------------------------------------------------------------------
     # Bluetooth helper script
@@ -171,7 +186,7 @@
     - name: Create bluetooth connect helper script
       template:
         src: bt_connect.sh.j2
-        dest: "{{ spotbox_bin_dir }}/bt_connect.sh"
+        dest: "{{ bin_dir }}/bt_connect.sh"
         mode: "0755"
 
     # -----------------------------------------------------------------------
@@ -261,6 +276,7 @@
         name: spotifyd.service
         enabled: true
         state: started
+      when: install_spotify | bool
 
     # -----------------------------------------------------------------------
     # Summary
@@ -270,9 +286,11 @@
         msg: |
           Spotbox setup complete!
 
+          Spotify integration installed: {{ install_spotify }}
+
           Next steps:
           1. Pair your Bluetooth speaker using bluetoothctl
-          2. Run {{ spotbox_bin_dir }}/bt_connect.sh to connect
+          2. Run {{ bin_dir }}/bt_connect.sh to connect
           3. Configure spotifyd with your Spotify credentials
           4. Check spotbox logs: journalctl -n1 -fu spotbox.service
           5. Spotbox logs to: /home/{{ ansible_user }}/spotbox.log
