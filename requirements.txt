@@ -1,3 +1,4 @@
 evdev
+pygobject
 pyudev
 mfrc522

@@ -29,10 +29,8 @@
   hosts: all
 
   vars:
-    install_spotify: "{{ install_spotify | default(false) | bool }}"
-    spotifyd_version: "{{ spotifyd_version | default('v0.3.5') }}"
     spotifyd_archive: "spotifyd-linux-default.tar.gz"
-    spotifyd_url: "https://github.com/Spotifyd/spotifyd/releases/download/{{ spotifyd_version }}/{{ spotifyd_archive }}"
+    spotifyd_url: "https://github.com/Spotifyd/spotifyd/releases/download/{{ spotifyd_version | default('v0.3.5') }}/{{ spotifyd_archive }}"
     local_repo_path: "{{ playbook_dir }}/.."
     spotbox_dir: "/home/{{ ansible_user }}/spotbox"
     bin_dir: "/home/{{ ansible_user }}/bin"
@@ -96,19 +94,24 @@
       copy:
         src: "{{ local_repo_path }}/requirements.txt"
         dest: "{{ spotbox_dir }}/requirements.txt"
-        mode: '0644'
+        mode: "0644"
 
     - name: Copy spotbox.py to remote
       copy:
         src: "{{ local_repo_path }}/spotbox.py"
         dest: "{{ spotbox_dir }}/spotbox.py"
-        mode: '0644'
+        mode: "0644"
+
+    - name: Create bin directory
+      file:
+        path: "{{ bin_dir }}"
+        state: directory
 
     # -----------------------------------------------------------------------
     # Python virtual environment
     # -----------------------------------------------------------------------
     - name: Create Python virtual environment
-      command: python3 -m venv {{ venv_dir }}
+      command: python3 -m venv --system-site-packages {{ venv_dir }}
       args:
         creates: "{{ venv_dir }}/bin/python3"
 
@@ -123,7 +126,7 @@
         name: spotipy
         virtualenv: "{{ venv_dir }}"
         virtualenv_command: python3 -m venv
-      when: install_spotify | bool
+      when: install_spotify | default(false) | bool
 
     # -----------------------------------------------------------------------
     # Systemd user service for Spotbox
@@ -142,25 +145,19 @@
     # -----------------------------------------------------------------------
     # Spotifyd installation (optional)
     # -----------------------------------------------------------------------
-    - name: Create bin directory
-      file:
-        path: "{{ bin_dir }}"
-        state: directory
-      when: install_spotify | bool
-
     - name: Download spotifyd archive
       get_url:
         url: "{{ spotifyd_url }}"
         dest: "/home/{{ ansible_user }}/Downloads/{{ spotifyd_archive }}"
         mode: "0644"
-      when: install_spotify | bool
+      when: install_spotify | default(false) | bool
 
     - name: Extract spotifyd archive
       unarchive:
         src: "/home/{{ ansible_user }}/Downloads/{{ spotifyd_archive }}"
         dest: "/home/{{ ansible_user }}/Downloads"
         remote_src: true
-      when: install_spotify | bool
+      when: install_spotify | default(false) | bool
 
     - name: Move spotifyd binary to bin directory
       copy:
@@ -168,7 +165,7 @@
         dest: "{{ bin_dir }}/spotifyd"
         remote_src: true
         mode: "0755"
-      when: install_spotify | bool
+      when: install_spotify | default(false) | bool
 
     # -----------------------------------------------------------------------
     # Systemd user service for Spotifyd (optional)
@@ -178,7 +175,7 @@
         src: spotifyd.service.j2
         dest: "{{ systemd_user_dir }}/spotifyd.service"
         mode: "0644"
-      when: install_spotify | bool
+      when: install_spotify | default(false) | bool
 
     # -----------------------------------------------------------------------
     # Bluetooth helper script
@@ -255,28 +252,29 @@
     # Enable and start services
     # -----------------------------------------------------------------------
     - name: Enable lingering for user (allow systemd user services at boot)
-      loginctl:
-        name: "{{ ansible_user }}"
-        linger: true
-        state: present
+      command: loginctl enable-linger {{ ansible_user }}
       become: true
+      changed_when: false
 
     - name: Reload systemd user daemon
       systemd:
         daemon_reload: true
+        scope: user
 
-    - name: Enable spotbox service
+    - name: Enable and start spotbox service
       systemd:
         name: spotbox.service
         enabled: true
         state: started
+        scope: user
 
-    - name: Enable spotifyd service
+    - name: Enable and start spotifyd service
       systemd:
         name: spotifyd.service
         enabled: true
         state: started
-      when: install_spotify | bool
+        scope: user
+      when: install_spotify | default(false) | bool
 
     # -----------------------------------------------------------------------
     # Summary
@@ -286,7 +284,7 @@
         msg: |
           Spotbox setup complete!
 
-          Spotify integration installed: {{ install_spotify }}
+          Spotify integration installed: {{ install_spotify | default(false) }}
 
           Next steps:
           1. Pair your Bluetooth speaker using bluetoothctl
