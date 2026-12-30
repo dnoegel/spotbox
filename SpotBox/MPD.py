@@ -90,7 +90,7 @@ class MPD:
             logging.error("No audio files found for playlist: " + playlist)
             return False
 
-        print("Playing: " + playlist)
+        print("Playing: " + playlist, flush=True)
         with self._lock:
             self.mpd.clear()
             for track in tracks:

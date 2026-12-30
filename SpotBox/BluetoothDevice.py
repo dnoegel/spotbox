@@ -56,13 +56,13 @@ class BluetoothDevice:
                 post_event("status_key", True)
                 # Create an InputDevice object
                 device = InputDevice(device_path)
-                # print(f"Listening for events from {device.path}")
+                print(f"Listening for events from {device.path}", flush=True)
                 # Loop to handle events
                 for event in device.read_loop():
                     if event.type == ecodes.EV_KEY:
                         key_event = categorize(event)
                         if key_event.keystate == key_event.key_down:
-                            print("[Bluetooth Keys]Key detected", key_event.keycode)
+                            print("[Bluetooth Keys]Key detected", key_event.keycode, flush=True)
                             if key_event.keycode == 'KEY_PLAYCD' or key_event.keycode == 'KEY_PAUSECD':
                                 self.mpd.playPause()
                                 # self.spotify.playPause()
@@ -74,7 +74,7 @@ class BluetoothDevice:
 
     def watchKeyEvents(self):
         if self.thread and self.thread.is_alive():
-            print("Thread already running, returning")
+            print("Thread already running, returning", flush=True)
             return
         self.thread = Thread(target=self._watchKeyPresses, name="evdev", daemon=True)
         self.thread.daemon = True

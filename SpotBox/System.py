@@ -7,7 +7,7 @@ from SpotBox.Events import post_event
 
 
 def cleanup():
-    print("cleaning up")
+    print("cleaning up", flush=True)
     post_event("status_running", False)
     GPIO.cleanup()
 
@@ -19,7 +19,7 @@ class System:
 
     # noinspection PyMethodMayBeStatic
     def termHandler(self, signal, frame):
-        print("SIGTERM received, cleaning up")
+        print("SIGTERM received, cleaning up", flush=True)
         cleanup()
         sys.exit()
 
@@ -39,7 +39,7 @@ class System:
                 time.sleep(1)
                 if os.path.isdir('/proc/{}'.format(pid)):
                     os.kill(int(pid), signal.SIGKILL)
-                print("Terminated previously running instance")
+                print("Terminated previously running instance", flush=True)
         except ProcessLookupError as e:
             pass
 

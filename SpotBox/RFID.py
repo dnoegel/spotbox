@@ -86,7 +86,7 @@ class RFID:
                     time.sleep(read_delay)
                     continue
 
-                print("RFID detected: " + str(id) + " " + text)
+                print("RFID detected: " + str(id) + " " + text, flush=True)
 
                 self.handleRFIDTag(id, text)
                 time.sleep(3)
