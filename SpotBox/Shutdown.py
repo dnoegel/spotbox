@@ -12,11 +12,12 @@ GPIO.setup(3, GPIO.IN)
 
 
 class Shutdown:
-    def __init__(self, spotify, shutdown_after_minutes):
+    def __init__(self, mpd, spotify, shutdown_after_minutes):
         shutdown_after_seconds = shutdown_after_minutes * 60
         self.shutdownCheckInterval = 5 * 60
         self.shutdownCheckCounter = shutdown_after_seconds / self.shutdownCheckInterval
 
+        self.mpd = mpd
         self.spotify = spotify
         self.notPlayingCounter = 0
 
@@ -29,7 +30,8 @@ class Shutdown:
         GPIO.add_event_detect(3, GPIO.BOTH, callback=self.callbackShuttdownButtonEvent, bouncetime=200)
 
     def _checkPlaying(self):
-        if not self.spotify.isPlaying():
+        # if not self.spotify.isPlaying():
+        if not self.mpd.isPlaying():
             print("not playing")
             self.notPlayingCounter += 1
 

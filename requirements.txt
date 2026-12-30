@@ -2,3 +2,4 @@ evdev
 pygobject
 pyudev
 mfrc522
+python-mpd2

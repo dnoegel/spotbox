@@ -2,7 +2,8 @@
 Description=Spotbox Daemon
 Documentation=
 Wants=sound.target
-After=sound.target
+Wants=mpd.service
+After=mpd.service sound.target
 Wants=network-online.target
 After=network-online.target
 

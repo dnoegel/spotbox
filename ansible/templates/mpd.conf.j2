@@ -1,0 +1,25 @@
+# Music PI mpd configuration
+
+music_directory         "{{ music_dir }}"
+db_file                 "{{ mpd_dir }}/db"
+log_file                "{{ mpd_dir }}/log"
+pid_file                "{{ mpd_dir }}/pid"
+state_file              "{{ mpd_dir }}/state"
+sticker_file            "{{ mpd_dir }}/sticker.sql"
+
+# Audio output via PulseAudio for Bluetooth
+audio_output {
+    type        "pulse"
+    name        "Music PI Output"
+}
+
+# Local clients connect through a Unix socket.
+bind_to_address         "{{ mpd_dir }}/socket"
+
+# Auto-update the music database
+auto_update            "yes"
+auto_update_depth     "3"
+
+# Filesystem
+follow_outside_symlinks "yes"
+follow_inside_symlinks  "yes"

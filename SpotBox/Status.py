@@ -7,7 +7,7 @@ GPIO.setmode(GPIO.BCM)
 class Status:
     status_map = {
         # "status_key": 2,
-        "status_bluetooth": 26,  # blue LED
+        "status_bluetooth": 21,  # blue LED
         "status_playing": 4,  #
         "status_running": 2
     }

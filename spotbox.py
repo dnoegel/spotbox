@@ -7,17 +7,18 @@ from gi.repository import GLib as GLib
 
 GPIO.setmode(GPIO.BCM)
 
-from SpotBox import Spotify
+# from SpotBox import Spotify
+from SpotBox import MPD
 from SpotBox import Shell
 from SpotBox import Config
 from SpotBox import RFID
 from SpotBox import BluetoothDevice
 from SpotBox import System
-from SpotBox import Status
-from SpotBox import Buttons
+# from SpotBox import Status
+# from SpotBox import Buttons
 from SpotBox.Xdg import xdg_config_home, xdg_cache_home
 from SpotBox.Events import post_event
-from SpotBox import Shutdown
+# from SpotBox import Shutdown
 
 import urllib.request, json
 import re
@@ -47,19 +48,23 @@ def run():
 
     config = Config(xdg_config_home())
     shell = Shell()
-    status = Status()
+    # status = Status()
 
-    spotify = Spotify(config, cache_path)
-    shutdown = Shutdown(spotify, config.getShutdownAfterMinutes())
-    buttons = Buttons(spotify)
+    mpd = MPD(config)
+    # spotify = Spotify(config, cache_path)
+    spotify = None
+    # shutdown = Shutdown(mpd, spotify, config.getShutdownAfterMinutes())
+    # buttons = Buttons(mpd, spotify)
 
     rfid = RFID(
+        mpd,
         spotify,
         config.getRfidReadDelay(),
-        readAlbumMapping(config.getAlbumUrl())
+        # readAlbumMapping(config.getAlbumUrl())
+        {}
     )
 
-    bluetooth_device = BluetoothDevice(config, spotify, shell)
+    bluetooth_device = BluetoothDevice(config, mpd, spotify, shell)
 
     shell.connectDevice(config.getBluetoothDevice())
 
@@ -81,13 +86,13 @@ def run():
 
 if __name__ == "__main__":
     # noinspection PyBroadException
-    try:
-        run()
-    except Exception as e:
-        logging.exception("Error")
-        print(e)
-        pass
-    #
+    # try:
+    run()
+    # except Exception as e:
+    #     logging.exception("Error")
+    #     print(e)
+    #     pass
+
     # from SpotBox.System import cleanup
     # cleanup()
     # print(traceback.format_exc())

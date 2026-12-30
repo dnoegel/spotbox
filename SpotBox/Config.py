@@ -29,6 +29,12 @@ class Config:
     def getRedirectUri(self):
         return self.configparser["Spotify"]["redirectUri"]
 
+    def getMpdSocketPath(self):
+        return self.configparser.get("MPD", "socketPath", fallback="~/.mpd/socket")
+
+    def getMusicDirectory(self):
+        return self.configparser.get("MPD", "musicDirectory", fallback="~/Music")
+
     def getAlbumUrl(self):
         return self.configparser["Spotbox"]["albumUrl"]
 

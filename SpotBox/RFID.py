@@ -26,31 +26,33 @@ class RFID:
     lastSeenTime = 0
     thread = None
 
-    def __init__(self, spotify, read_delay, data):
+    def __init__(self, mpd, spotify, read_delay, data):
         self.reader = SimpleMFRC522()
+        self.mpd = mpd
         self.spotify = spotify
         self.readDelay = int(read_delay)
 
         self.map = data
 
-        GPIO.setup(RFID_GPIO, GPIO.OUT)
-        activateRFID()
+        # GPIO.setup(RFID_GPIO, GPIO.OUT)
+        # activateRFID()
 
-    def handleRFIDTag(self, id):
+    def handleRFIDTag(self, id, text):
         id = str(id)
-        logging.info("RFID detected: {}".format(id))
+        playlist = str(text).strip() if text is not None else ""
+        if not playlist:
+            playlist = id
+
+        logging.info("RFID detected: {} {}".format(id, playlist))
 
         if self.lastSeenTag == id and self.lastSeenTime + 5 >= time.time():
             logging.debug("Skipping RFID, same as before")
             self.lastSeenTime = time.time()
             return
 
+        post_event("play_new_song", playlist)
         self.lastSeenTime = time.time()
-
-        if id in self.map:
-            post_event("play_new_song", self.map[id])
-            self.lastSeenTime = time.time()
-            self.lastSeenTag = id
+        self.lastSeenTag = id
 
     def watchRFID(self):
         self.thread = Thread(target=self._loop, name="rfid", daemon=True)
@@ -84,12 +86,10 @@ class RFID:
                     time.sleep(read_delay)
                     continue
 
-                print("RFID detected: " + str(id))
+                print("RFID detected: " + str(id) + " " + text)
 
-                self.handleRFIDTag(id)
+                self.handleRFIDTag(id, text)
                 time.sleep(3)
-
-                # print(text)
             except Exception as e:
                 logging.exception("Error reading the RFID")
             finally:

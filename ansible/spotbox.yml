@@ -7,7 +7,7 @@
 #     --extra-vars "spotify_client_id=xxx spotify_client_secret=yyy bluetooth_mac=AA:BB:CC:DD:EE:FF"
 #
 # The playbook uses the Ansible connection user (ansible_user) as the
-# user that runs spotbox and spotifyd.
+# user that runs spotbox, spotifyd, and mpd.
 #
 # Spotbox files are copied from the local repository (parent directory
 # of the ansible/ folder) to the Pi.
@@ -37,6 +37,8 @@
     spotbox_config_dir: "/home/{{ ansible_user }}/.config/spotbox"
     systemd_user_dir: "/home/{{ ansible_user }}/.config/systemd/user"
     venv_dir: "{{ spotbox_dir }}/venv"
+    mpd_dir: "/home/{{ ansible_user }}/.mpd"
+    music_dir: "/home/{{ ansible_user }}/Music"
 
   tasks:
     # -----------------------------------------------------------------------
@@ -60,6 +62,8 @@
           - pulseaudio
           - pulseaudio-module-bluetooth
           - evtest
+          - mpd
+          - mpc
         state: present
       become: true
 
@@ -88,22 +92,37 @@
         path: "{{ spotbox_dir }}"
         state: directory
 
+    - name: Create music directory
+      file:
+        path: "{{ music_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Create MPD directory
+      file:
+        path: "{{ mpd_dir }}"
+        state: directory
+        mode: "0755"
+
     - name: Copy SpotBox module to remote
       copy:
         src: "{{ local_repo_path }}/SpotBox/"
         dest: "{{ spotbox_dir }}/SpotBox/"
+      tags: spotbox
 
     - name: Copy requirements.txt to remote
       copy:
         src: "{{ local_repo_path }}/requirements.txt"
         dest: "{{ spotbox_dir }}/requirements.txt"
         mode: "0644"
+      tags: spotbox
 
     - name: Copy spotbox.py to remote
       copy:
         src: "{{ local_repo_path }}/spotbox.py"
         dest: "{{ spotbox_dir }}/spotbox.py"
         mode: "0644"
+      tags: spotbox
 
     - name: Create bin directory
       file:
@@ -123,6 +142,7 @@
         requirements: "{{ spotbox_dir }}/requirements.txt"
         virtualenv: "{{ venv_dir }}"
         virtualenv_command: python3 -m venv
+      tags: spotbox
 
     - name: Install spotipy Python package
       pip:
@@ -143,6 +163,21 @@
       template:
         src: spotbox.service.j2
         dest: "{{ systemd_user_dir }}/spotbox.service"
+        mode: "0644"
+
+    # -----------------------------------------------------------------------
+    # Music Player Daemon (MPD)
+    # -----------------------------------------------------------------------
+    - name: Create MPD configuration
+      template:
+        src: mpd.conf.j2
+        dest: "{{ mpd_dir }}/mpd.conf"
+        mode: "0644"
+
+    - name: Create MPD systemd user service
+      template:
+        src: mpd.service.j2
+        dest: "{{ systemd_user_dir }}/mpd.service"
         mode: "0644"
 
     # -----------------------------------------------------------------------
@@ -263,13 +298,23 @@
       systemd:
         daemon_reload: true
         scope: user
+      tags: spotbox
 
-    - name: Enable and start spotbox service
+    - name: Enable and start mpd service
       systemd:
-        name: spotbox.service
+        name: mpd.service
         enabled: true
         state: started
         scope: user
+      tags: spotbox
+
+    - name: Enable and restart spotbox service
+      systemd:
+        name: spotbox.service
+        enabled: true
+        state: restarted
+        scope: user
+      tags: spotbox
 
     - name: Enable and start spotifyd service
       systemd:
@@ -288,10 +333,12 @@
           Spotbox setup complete!
 
           Spotify integration installed: {{ install_spotify | default(false) }}
+          MPD music directory: {{ music_dir }}
 
           Next steps:
           1. Pair your Bluetooth speaker using bluetoothctl
           2. Run {{ bin_dir }}/bt_connect.sh to connect
-          3. Configure spotifyd with your Spotify credentials
-          4. Check spotbox logs: journalctl -n1 -fu spotbox.service
-          5. Spotbox logs to: /home/{{ ansible_user }}/spotbox.log
+          3. Add audio playlists as directories in {{ music_dir }}
+          4. Configure spotifyd with your Spotify credentials (optional)
+          5. Check spotbox logs: journalctl -n1 -fu spotbox.service
+          6. Spotbox logs to: /home/{{ ansible_user }}/spotbox.log

@@ -8,6 +8,10 @@ clientId = {{ spotify_client_id }}
 clientSecret = {{ spotify_client_secret }}
 redirectUri = http://localhost:8888/callback
 
+[MPD]
+socketPath = {{ mpd_dir }}/socket
+musicDirectory = {{ music_dir }}
+
 [Spotbox]
 readDelaySeconds = 1
 albumUrl = {{ album_url | default('http://192.168.188.1/0_userdata.0.spotbox') }}

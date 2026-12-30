@@ -12,8 +12,9 @@ from SpotBox.Events import post_event, subscribe
 
 
 class BluetoothDevice:
-    def __init__(self, config, spotify, shell):
+    def __init__(self, config, mpd, spotify, shell):
         self.config = config
+        self.mpd = mpd
         self.spotify = spotify
         self.shell = shell
 
@@ -63,7 +64,8 @@ class BluetoothDevice:
                         if key_event.keystate == key_event.key_down:
                             print("[Bluetooth Keys]Key detected", key_event.keycode)
                             if key_event.keycode == 'KEY_PLAYCD' or key_event.keycode == 'KEY_PAUSECD':
-                                self.spotify.playPause()
+                                self.mpd.playPause()
+                                # self.spotify.playPause()
             else:
                 post_event("status_key", False)
         except Exception:
